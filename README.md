@@ -1,4 +1,4 @@
-[English](README.md) | [繁體中文](README.en.md)
+[繁體中文](README.md) | [English](README.en.md)
 
 # live-slideshow-wall
 
