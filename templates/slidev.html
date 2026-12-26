@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <title>輪播牆</title>
+    <style>
+        :root {
+            --bg-gradient-start: #FFE4CA;
+            --bg-gradient-middle: #FFE4CA;
+            --bg-gradient-end: #FFE4CA;
+            --bg-style: linear-gradient(to right, var(--bg-gradient-start), var(--bg-gradient-middle), var(--bg-gradient-end));
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body, html {
+            width: 100%; height: 100%;
+            overflow: hidden;
+            background: var(--bg-style);
+            font-family: "PingFang TC", "Microsoft JhengHei", sans-serif;
+        }
+
+        #wallCanvas {
+            position: absolute; top: 0; left: 0;
+            width: 100vw; height: 100vh; z-index: 1;
+        }
+
+        .qr-area {
+            position: fixed; bottom: 30px; right: 30px; width: 120px;
+            background: rgba(255, 255, 255, 0.92); padding: 10px;
+            border-radius: 15px; text-align: center;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.35); z-index: 10;
+        }
+        .qr-area img { width: 100%; display: block; }
+        .qr-area div { color: #333; font-size: 12px; margin-top: 5px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<canvas id="wallCanvas"></canvas>
+
+<div class="qr-area">
+    <img src="{{ url_for('static', filename='qrcode/urlcode.jpg') }}" alt="QR Code">
+    <div>掃碼上傳照片</div>
+</div>
+
+<script src="{{ url_for('static', filename='transitions.js') }}"></script>
+
+<script>
+const canvas = document.getElementById('wallCanvas');
+const ctx = canvas.getContext('2d');
+
+function createBackgroundGradient(ctx, width, height) {
+    const grad = ctx.createLinearGradient(0, 0, width, 0);
+    grad.addColorStop(0, '#FFE4CA');
+    grad.addColorStop(0.5, '#FFE4CA');
+    grad.addColorStop(1, '#FFE4CA');
+    return grad;
+}
+
+let playlist = [];
+let knownKeys = new Set();
+let pendingNewImages = [];
+
+let currentIndex = -1;
+let isAnimating = false;
+let currentTransitionEffect = null;
+let animationStartTime = 0;
+
+let animationCurrentIndex = -1;
+let animationNextIndex = -1;
+let nextSlideTimer = null;
+let cachedBgGradient = null;
+let cssWidth = window.innerWidth;
+let cssHeight = window.innerHeight;
+
+const DISPLAY_TIME = 3000;
+const TRANSITION_DURATION = 1500;
+const MESSAGE_POLL_INTERVAL = 5000;
+const MAX_RETRY_COUNT = 1;
+
+const NEW_IMAGE_INTERVAL = 5;
+let slidesSinceNewImage = NEW_IMAGE_INTERVAL;
+
+let hasStarted = false;
+let isLoadingMessages = false;
+
+function scheduleNextSlide(delay) {
+    if (nextSlideTimer !== null) {
+        clearTimeout(nextSlideTimer);
+        nextSlideTimer = null;
+    }
+    nextSlideTimer = setTimeout(startNextSlide, delay);
+}
+
+function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cssWidth = window.innerWidth;
+    cssHeight = window.innerHeight;
+
+    canvas.width = Math.round(cssWidth * dpr);
+    canvas.height = Math.round(cssHeight * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    cachedBgGradient = createBackgroundGradient(ctx, cssWidth, cssHeight);
+
+    if (currentIndex >= 0 && playlist[currentIndex]?.img) {
+        drawCurrentStatic();
+    }
+}
+
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+function drawImageFit(img, opacity = 1) {
+    if (!img || !img.complete || img.naturalWidth === 0) return;
+
+    ctx.save();
+    ctx.globalAlpha = opacity;
+
+    const scale = Math.min(cssWidth / img.width, cssHeight / img.height);
+    const w = img.width * scale;
+    const h = img.height * scale;
+    const x = (cssWidth - w) / 2;
+    const y = (cssHeight - h) / 2;
+
+    ctx.drawImage(img, x, y, w, h);
+    ctx.restore();
+}
+
+function getCurrentImage() {
+    if (currentIndex < 0 || currentIndex >= playlist.length) return null;
+    return playlist[currentIndex]?.img || null;
+}
+
+function findNextReadyIndex() {
+    if (playlist.length < 2 || currentIndex < 0) return -1;
+
+    for (let offset = 1; offset < playlist.length; offset++) {
+        const index = (currentIndex + offset) % playlist.length;
+        const entry = playlist[index];
+
+        if (entry && entry.img && entry.img.complete && entry.img.naturalWidth > 0) {
+            return index;
+        }
+    }
+    return -1;
+}
+
+function drawCurrentStatic() {
+    const bgStyle = cachedBgGradient || createBackgroundGradient(ctx, cssWidth, cssHeight);
+    ctx.fillStyle = bgStyle;
+    ctx.fillRect(0, 0, cssWidth, cssHeight);
+
+    const img = getCurrentImage();
+    if (img) {
+        drawImageFit(img);
+    }
+}
+
+function animate(timestamp) {
+    if (!animationStartTime) {
+        animationStartTime = timestamp;
+    }
+
+    const elapsed = timestamp - animationStartTime;
+    const progress = Math.min(elapsed / TRANSITION_DURATION, 1);
+    const easedProgress = 1 - Math.pow(1 - progress, 3);
+
+    const bgStyle = cachedBgGradient || createBackgroundGradient(ctx, cssWidth, cssHeight);
+    ctx.fillStyle = bgStyle;
+    ctx.fillRect(0, 0, cssWidth, cssHeight);
+
+    const currentImg = playlist[animationCurrentIndex]?.img || getCurrentImage();
+    const nextImg = playlist[animationNextIndex]?.img || null;
+
+    const viewCanvas = { width: cssWidth, height: cssHeight };
+
+    if (currentTransitionEffect && currentImg && nextImg) {
+        currentTransitionEffect.render(
+            ctx,
+            viewCanvas,
+            currentImg,
+            nextImg,
+            easedProgress,
+            drawImageFit,
+            bgStyle
+        );
+    } else if (nextImg) {
+        drawImageFit(nextImg, easedProgress);
+    }
+
+    if (progress < 1) {
+        requestAnimationFrame(animate);
+        return;
+    }
+
+    finishAnimation();
+}
+
+function finishAnimation() {
+    if (animationNextIndex >= 0 && animationNextIndex < playlist.length) {
+        currentIndex = animationNextIndex;
+    }
+
+    animationCurrentIndex = -1;
+    animationNextIndex = -1;
+    isAnimating = false;
+    animationStartTime = 0;
+
+    slidesSinceNewImage++;
+    scheduleNextSlide(DISPLAY_TIME);
+}
+
+function promoteReadyNewImage() {
+    if (pendingNewImages.length === 0) return false;
+
+    for (let i = 0; i < pendingNewImages.length; i++) {
+        const entry = pendingNewImages[i];
+        if (entry.img && entry.img.complete && entry.img.naturalWidth > 0) {
+            pendingNewImages.splice(i, 1);
+            playlist.splice(currentIndex + 1, 0, entry);
+            slidesSinceNewImage = 0;
+            console.log(`🆕 新素材加入播放：${entry.key}`);
+            return true;
+        }
+    }
+    return false;
+}
+
+function startNextSlide() {
+    if (isAnimating) return;
+
+    if (currentIndex < 0 || playlist.length < 2) {
+        scheduleNextSlide(1000);
+        return;
+    }
+
+    const manager =
+        window.transitionManager ||
+        (typeof transitionManager !== 'undefined' ? transitionManager : null);
+
+    if (!manager) {
+        console.error('❌ 找不到 transitionManager');
+        scheduleNextSlide(1000);
+        return;
+    }
+
+    if (pendingNewImages.length > 0 && slidesSinceNewImage >= NEW_IMAGE_INTERVAL) {
+        promoteReadyNewImage();
+    }
+
+    const nextIndex = findNextReadyIndex();
+    if (nextIndex < 0) {
+        scheduleNextSlide(1000);
+        return;
+    }
+
+    const nextImg = playlist[nextIndex]?.img;
+    if (!nextImg || !nextImg.complete || nextImg.naturalWidth === 0) {
+        scheduleNextSlide(500);
+        return;
+    }
+
+    animationCurrentIndex = currentIndex;
+    animationNextIndex = nextIndex;
+    currentTransitionEffect = manager.getRandomTransition();
+
+    isAnimating = true;
+    animationStartTime = 0;
+    requestAnimationFrame(animate);
+}
+
+function normalizeMessageItem(item) {
+    if (!item || typeof item !== 'object') return null;
+    if (item.card) {
+        return {
+            key: `card:${item.card}`,
+            url: `/uploads/${encodeURIComponent(item.card)}`,
+            raw: item
+        };
+    }
+    if (item.image) {
+        return {
+            key: `image:${item.image}`,
+            url: `/images/${encodeURIComponent(item.image)}`,
+            raw: item
+        };
+    }
+    return null;
+}
+
+function loadImageEntry(entry) {
+    if (!entry || !entry.url) return;
+
+    const img = new Image();
+    entry.img = null;
+    entry.loading = true;
+
+    img.onload = () => {
+        entry.img = img;
+        entry.loading = false;
+        entry.failed = false;
+
+        if (currentIndex < 0) {
+            currentIndex = playlist.indexOf(entry);
+            if (currentIndex >= 0) {
+                drawCurrentStatic();
+                if (!hasStarted) {
+                    hasStarted = true;
+                    scheduleNextSlide(DISPLAY_TIME);
+                }
+            }
+        }
+    };
+
+    img.onerror = () => {
+        entry.loading = false;
+        entry.img = null;
+        entry.retryCount = (entry.retryCount || 0) + 1;
+
+        if (entry.retryCount <= MAX_RETRY_COUNT) {
+            setTimeout(() => loadImageEntry(entry), entry.retryCount * 1500);
+        } else {
+            entry.failed = true;
+            console.warn(`❌ 圖片載入失敗，已跳過：${entry.url}`);
+        }
+    };
+
+    img.src = entry.url;
+}
+
+function shuffle(array) {
+    const result = [...array];
+    for (let i = result.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [result[i], result[j]] = [result[j], result[i]];
+    }
+    return result;
+}
+
+async function loadMessages() {
+    if (isLoadingMessages) return;
+    isLoadingMessages = true;
+
+    try {
+        const response = await fetch(`/message.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (!response.ok) return;
+
+        const data = await response.json();
+        if (!Array.isArray(data)) return;
+
+        const normalizedItems = data
+            .map(normalizeMessageItem)
+            .filter(Boolean);
+
+        const newItems = normalizedItems.filter(item => !knownKeys.has(item.key));
+        if (newItems.length === 0) return;
+
+        if (playlist.length === 0) {
+            const shuffledItems = shuffle(newItems);
+            shuffledItems.forEach(item => {
+                const entry = {
+                    key: item.key,
+                    url: item.url,
+                    item: item.raw,
+                    img: null,
+                    loading: false,
+                    failed: false,
+                    retryCount: 0
+                };
+                playlist.push(entry);
+                knownKeys.add(item.key);
+                loadImageEntry(entry);
+            });
+            return;
+        }
+
+        newItems.forEach(item => {
+            const entry = {
+                key: item.key,
+                url: item.url,
+                item: item.raw,
+                img: null,
+                loading: false,
+                failed: false,
+                retryCount: 0
+            };
+            knownKeys.add(item.key);
+            pendingNewImages.push(entry);
+            loadImageEntry(entry);
+        });
+    } catch (error) {
+        console.error('❌ 更新照片失敗：', error);
+    } finally {
+        isLoadingMessages = false;
+    }
+}
+
+setInterval(loadMessages, MESSAGE_POLL_INTERVAL);
+loadMessages();
+</script>
+
+</body>
+</html>

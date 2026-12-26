@@ -1,0 +1,276 @@
+* { 
+    box-sizing: border-box; 
+}
+
+body {
+    background: #1a1a2e;
+    color: #fff;
+    font-family: "PingFang TC", "Microsoft JhengHei", sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    margin: 0;
+    padding: 15px;
+    touch-action: manipulation;
+}
+
+.upload-card {
+    background: #16213e;
+    padding: 20px;
+    border-radius: 20px;
+    box-shadow: 0 15px 30px rgba(0,0,0,0.5);
+    text-align: center;
+    width: 100%;
+    max-width: 480px;
+}
+
+h2 { 
+    margin-top: 0; 
+    margin-bottom: 15px; 
+    color: #e94560; 
+    font-size: 1.5rem; 
+}
+
+.section-title {
+    text-align: left;
+    font-size: 14px;
+    color: #aaa;
+    margin-bottom: 8px;
+    font-weight: bold;
+}
+
+.loading-text {
+    color: #aaa; 
+    font-size: 12px; 
+    margin: auto;
+}
+
+/* 背景選擇器 */
+.bg-selector-wrapper {
+    position: relative;
+    margin-bottom: 20px;
+}
+.bg-selector {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    padding: 10px;
+    background: #0f3460;
+    border-radius: 10px;
+    align-items: center;
+    justify-content: flex-start;
+    -webkit-overflow-scrolling: touch;
+}
+.bg-option {
+    width: 65px;
+    height: 65px;
+    border-radius: 8px;
+    object-fit: cover;
+    border: 3px solid transparent;
+    cursor: pointer;
+    transition: 0.2s;
+    flex-shrink: 0;
+    background: #1a1a2e;
+}
+.bg-option.active {
+    border-color: #e94560;
+    transform: scale(1.05);
+}
+
+/* 祝福文字控制區 */
+.text-input-group {
+    margin-bottom: 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.text-input-group textarea {
+    width: 100%;
+    padding: 12px 15px;
+    border-radius: 10px;
+    border: 1px solid #0f3460;
+    background: #0f3460;
+    color: #fff;
+    font-size: 15px;
+    outline: none;
+    resize: none;
+    font-family: inherit;
+    line-height: 1.4;
+}
+.text-input-group textarea:focus {
+    border-color: #e94560;
+}
+
+.text-controls-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    width: 100%;
+}
+.text-controls-row select {
+    flex: 1;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid #0f3460;
+    background: #0f3460;
+    color: #fff;
+    font-size: 14px;
+    outline: none;
+    height: 42px;
+}
+
+/* 選色鈕樣式 */
+.color-picker-wrapper {
+    position: relative;
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 2px solid #0f3460;
+    cursor: pointer;
+    background: #ffffff;
+    flex-shrink: 0;
+}
+.text-input-group input[type="color"] {
+    position: absolute;
+    top: -10px;
+    left: -10px;
+    width: 65px;
+    height: 65px;
+    border: none;
+    cursor: pointer;
+    background: transparent;
+}
+
+/* 檔案選擇按鈕 */
+.file-input-label {
+    display: block;
+    background: #0f3460;
+    color: #fff;
+    padding: 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    margin-bottom: 15px;
+    border: 2px dashed #e94560;
+    transition: 0.3s;
+    font-size: 14px;
+}
+.file-input-label:active { background: #e94560; }
+input[type="file"] { display: none; }
+
+/* Canvas 畫布容器 */
+.canvas-container {
+    width: 100%;
+    margin-bottom: 15px;
+    display: none;
+    position: relative;
+}
+canvas {
+    width: 100%;
+    height: auto;
+    border-radius: 10px;
+    border: 1px solid #444;
+    touch-action: none;
+    cursor: default;
+    background: #0f3460;
+    box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+}
+
+/* 快捷操作按鈕列 */
+.quick-tools {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+.tool-btn {
+    background: #0f3460;
+    border: 1px solid #e94560;
+    color: #fff;
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    cursor: pointer;
+    flex: 1;
+    min-width: 70px;
+}
+.tool-btn:active { background: #e94560; }
+
+.tip-text {
+    font-size: 12px;
+    color: #aaa;
+    margin-top: 8px;
+    margin-bottom: 15px;
+    text-align: center;
+}
+
+button.submit-btn {
+    width: 100%;
+    padding: 14px;
+    background: #e94560;
+    border: none;
+    color: white;
+    font-size: 16px;
+    font-weight: bold;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: 0.3s;
+    box-shadow: 0 4px 12px rgba(233, 69, 96, 0.4);
+}
+button.submit-btn:disabled { 
+    background: #555; 
+    box-shadow: none; 
+    cursor: not-allowed; 
+}
+#status { 
+    margin-top: 15px; 
+    font-size: 14px; 
+}
+
+/* 貼紙獨立排版區塊 */
+.sticker-selector-wrapper {
+    width: 100%;
+    margin-bottom: 15px;
+    box-sizing: border-box;
+}
+
+.sticker-selector {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    padding: 10px 5px;
+    width: 100%;
+    box-sizing: border-box;
+    white-space: nowrap;
+}
+
+/* 貼紙選項卡 */
+.sticker-option {
+    flex: 0 0 auto;
+    width: 75px;
+    height: 75px;
+    border: 2px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 5px;
+    cursor: pointer;
+    background-color: #ffffff;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.sticker-option img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+/* 選取狀態 */
+.sticker-option.active {
+    border-color: #10b981;
+    box-shadow: 0 0 0 2px rgba(16, 18, 129, 0.2);
+    transform: scale(1.05);
+}
