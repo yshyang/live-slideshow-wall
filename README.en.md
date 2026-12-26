@@ -15,7 +15,7 @@ Event organizers can prepare initial photos and configurations in a local folder
 * **Customizable Transitions**: Frontend animations are isolated in `static/transitions.js`, making it easy to add or modify transition effects.
 * **Original Photo Backup**: While generating and uploading composite cards, original photos are also saved to `original_photos/` for high-resolution collection after the event.
 * **Event QR Code Guide**: Display a custom QR code at the bottom-right corner of the slideshow wall so guests can easily scan and upload.
-> **Live Demo**: [Open the interactive slideshow wall demo](https://<your-username>.github.io/live-slideshow-wall/) (static demo only, backend upload features excluded)
+> **Live Demo**: [Open the interactive slideshow wall demo](https://yshyang.github.io/live-slideshow-wall/) (static demo only, backend upload features excluded)
 ---
 
 ## 📁 Project Structure
